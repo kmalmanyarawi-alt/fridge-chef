@@ -1,0 +1,45 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) 
+        && request.resource.data.keys().hasAll(['email', 'createdAt'])
+        && request.resource.data.keys().size() == 2
+        && request.resource.data.email is string
+        && request.resource.data.createdAt == request.time;
+    }
+
+    match /recipes/{recipeId} {
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow get: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() 
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasAll(['userId', 'title', 'ingredients', 'instructions', 'chefNotes', 'createdAt'])
+        && request.resource.data.keys().size() == 6
+        && request.resource.data.title is string && request.resource.data.title.size() <= 200
+        && request.resource.data.ingredients is list && request.resource.data.ingredients.size() <= 50
+        && request.resource.data.instructions is list && request.resource.data.instructions.size() <= 50
+        && request.resource.data.chefNotes is string && request.resource.data.chefNotes.size() <= 1000
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+  }
+}
